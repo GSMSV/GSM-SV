@@ -149,7 +149,7 @@ class TestSelectCloneStorage:
     @patch("services.mon_service.get_proxmox_for_server")
     def test_usage_at_threshold_is_excluded_even_with_larger_avail(self, mock_proxmox_fn):
         mock_proxmox_fn.return_value = _storage_proxmox([
-            _storage("big", total_gib=5000, used_gib=4250),        # 85% — 750GiB 남아도 제외
+            _storage("big", total_gib=5000, used_gib=4000),        # 80% — 1000GiB 남아도 제외
             _storage("small", total_gib=500, used_gib=100),        # 20%, 400GiB 남음
         ])
 
@@ -186,7 +186,7 @@ class TestSelectCloneStorage:
     @patch("services.mon_service.get_proxmox_for_server")
     def test_no_usable_candidate_raises_507(self, mock_proxmox_fn):
         mock_proxmox_fn.return_value = _storage_proxmox([
-            _storage("local-lvm", total_gib=1000, used_gib=860),   # 86%
+            _storage("local-lvm", total_gib=1000, used_gib=810),   # 81%
             _storage("extra-ssd", total_gib=100, used_gib=0, avail_gib=10),
         ])
 
@@ -270,7 +270,7 @@ class TestCreateVmCloneStorage:
     def test_configured_node_ignores_summed_disk_usage(
         self, mock_alloc, mock_proxmox_fn, mock_iptables, mock_upload, mock_del_snippet, db, user, server
     ):
-        """합산 SSD가 상한 이상이어도 후보 스토리지가 조건을 만족하면 생성된다"""
+        """합산 SSD가 80% 이상이어도 후보 스토리지가 조건을 만족하면 생성된다"""
         mock_proxmox_fn.return_value = _make_mock_proxmox(200)
         usage = {"ram_pct": 10.0, "cpu_pct": 10.0, "disk_pct": 95.0, "free_ram_mb": 99999}
 
@@ -295,6 +295,28 @@ class TestCreateVmCloneStorage:
             create_vm(db, user, VMTier.BASIC, node_name="test-node")
 
         assert exc_info.value.status_code == 507
+
+    @pytest.mark.parametrize("key,pct,blocked", [
+        ("ram_pct", 84.9, False),
+        ("ram_pct", 85.0, True),
+        ("cpu_pct", 80.0, True),
+        ("disk_pct", 80.0, True),
+    ])
+    def test_ram_limit_is_higher_than_cpu_and_ssd(
+        self, mock_alloc, mock_proxmox_fn, mock_iptables, mock_upload, mock_del_snippet, db, user, server,
+        key, pct, blocked,
+    ):
+        mock_proxmox_fn.return_value = _make_mock_proxmox(200)
+        usage = {"ram_pct": 10.0, "cpu_pct": 10.0, "disk_pct": 10.0, "free_ram_mb": 99999, key: pct}
+
+        with patch("services.mon_service.get_server_resource_usage", return_value=usage), \
+             patch.object(Settings, "get_clone_storages", return_value=[]):
+            if blocked:
+                with pytest.raises(HTTPException) as exc_info:
+                    create_vm(db, user, VMTier.BASIC, node_name="test-node")
+                assert exc_info.value.status_code == 507
+            else:
+                assert create_vm(db, user, VMTier.BASIC, node_name="test-node")["success"] is True
 
     def test_selection_failure_leaves_nothing_behind(
         self, mock_alloc, mock_proxmox_fn, mock_iptables, mock_upload, mock_del_snippet, db, user, server
