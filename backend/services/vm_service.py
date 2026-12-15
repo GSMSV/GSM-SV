@@ -13,7 +13,7 @@ from proxmoxer.core import ResourceException
 from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 from core.config import settings
-from core.constants import TIER_SPECS, RESOURCE_USAGE_THRESHOLD_PCT
+from core.constants import TIER_SPECS, RAM_USAGE_THRESHOLD_PCT, RESOURCE_USAGE_THRESHOLD_PCT
 from models.vm import Vm
 from models.server import Server
 from models.user import User, UserRole
@@ -461,22 +461,21 @@ def create_vm(
     # 클론 후보 스토리지가 설정된 노드는 SSD를 합산이 아니라 스토리지별로 검사한다 (1-2)
     clone_storages = settings.get_clone_storages(server.name)
 
-    # 1-1. 서버 자원 실시간 조회 후 80% 임계값 체크 + 절대 RAM 검증
+    # 1-1. 서버 자원 실시간 조회 후 임계값 체크 + 절대 RAM 검증
     from services.mon_service import get_server_resource_usage
     try:
         usage = get_server_resource_usage(server)
-        THRESHOLD = RESOURCE_USAGE_THRESHOLD_PCT
         overloaded = []
-        if usage["ram_pct"] >= THRESHOLD:
+        if usage["ram_pct"] >= RAM_USAGE_THRESHOLD_PCT:
             overloaded.append(f"RAM {usage['ram_pct']}%")
-        if usage["cpu_pct"] >= THRESHOLD:
+        if usage["cpu_pct"] >= RESOURCE_USAGE_THRESHOLD_PCT:
             overloaded.append(f"CPU {usage['cpu_pct']}%")
-        if not clone_storages and usage["disk_pct"] is not None and usage["disk_pct"] >= THRESHOLD:
+        if not clone_storages and usage["disk_pct"] is not None and usage["disk_pct"] >= RESOURCE_USAGE_THRESHOLD_PCT:
             overloaded.append(f"SSD {usage['disk_pct']}%")
         if overloaded:
             raise HTTPException(
                 status_code=507,
-                detail=f"서버 자원이 부족합니다 ({', '.join(overloaded)} 점유 중). {THRESHOLD}% 미만으로 내려오면 다시 시도해주세요.",
+                detail=f"서버 자원이 부족합니다 ({', '.join(overloaded)} 점유 중). 상한(RAM {RAM_USAGE_THRESHOLD_PCT}%, CPU·SSD {RESOURCE_USAGE_THRESHOLD_PCT}%) 미만으로 내려오면 다시 시도해주세요.",
             )
         if usage["free_ram_mb"] < specs["memory"]:
             raise HTTPException(
