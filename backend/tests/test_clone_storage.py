@@ -149,7 +149,7 @@ class TestSelectCloneStorage:
     @patch("services.mon_service.get_proxmox_for_server")
     def test_usage_at_threshold_is_excluded_even_with_larger_avail(self, mock_proxmox_fn):
         mock_proxmox_fn.return_value = _storage_proxmox([
-            _storage("big", total_gib=5000, used_gib=4000),        # 80% — 1000GiB 남아도 제외
+            _storage("big", total_gib=5000, used_gib=4250),        # 85% — 750GiB 남아도 제외
             _storage("small", total_gib=500, used_gib=100),        # 20%, 400GiB 남음
         ])
 
@@ -186,7 +186,7 @@ class TestSelectCloneStorage:
     @patch("services.mon_service.get_proxmox_for_server")
     def test_no_usable_candidate_raises_507(self, mock_proxmox_fn):
         mock_proxmox_fn.return_value = _storage_proxmox([
-            _storage("local-lvm", total_gib=1000, used_gib=810),   # 81%
+            _storage("local-lvm", total_gib=1000, used_gib=860),   # 86%
             _storage("extra-ssd", total_gib=100, used_gib=0, avail_gib=10),
         ])
 
@@ -270,7 +270,7 @@ class TestCreateVmCloneStorage:
     def test_configured_node_ignores_summed_disk_usage(
         self, mock_alloc, mock_proxmox_fn, mock_iptables, mock_upload, mock_del_snippet, db, user, server
     ):
-        """합산 SSD가 80% 이상이어도 후보 스토리지가 조건을 만족하면 생성된다"""
+        """합산 SSD가 상한 이상이어도 후보 스토리지가 조건을 만족하면 생성된다"""
         mock_proxmox_fn.return_value = _make_mock_proxmox(200)
         usage = {"ram_pct": 10.0, "cpu_pct": 10.0, "disk_pct": 95.0, "free_ram_mb": 99999}
 

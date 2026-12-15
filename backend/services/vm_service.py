@@ -461,7 +461,7 @@ def create_vm(
     # 클론 후보 스토리지가 설정된 노드는 SSD를 합산이 아니라 스토리지별로 검사한다 (1-2)
     clone_storages = settings.get_clone_storages(server.name)
 
-    # 1-1. 서버 자원 실시간 조회 후 80% 임계값 체크 + 절대 RAM 검증
+    # 1-1. 서버 자원 실시간 조회 후 임계값 체크 + 절대 RAM 검증
     from services.mon_service import get_server_resource_usage
     try:
         usage = get_server_resource_usage(server)
