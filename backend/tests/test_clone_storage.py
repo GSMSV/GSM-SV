@@ -296,6 +296,28 @@ class TestCreateVmCloneStorage:
 
         assert exc_info.value.status_code == 507
 
+    @pytest.mark.parametrize("key,pct,blocked", [
+        ("ram_pct", 84.9, False),
+        ("ram_pct", 85.0, True),
+        ("cpu_pct", 80.0, True),
+        ("disk_pct", 80.0, True),
+    ])
+    def test_ram_limit_is_higher_than_cpu_and_ssd(
+        self, mock_alloc, mock_proxmox_fn, mock_iptables, mock_upload, mock_del_snippet, db, user, server,
+        key, pct, blocked,
+    ):
+        mock_proxmox_fn.return_value = _make_mock_proxmox(200)
+        usage = {"ram_pct": 10.0, "cpu_pct": 10.0, "disk_pct": 10.0, "free_ram_mb": 99999, key: pct}
+
+        with patch("services.mon_service.get_server_resource_usage", return_value=usage), \
+             patch.object(Settings, "get_clone_storages", return_value=[]):
+            if blocked:
+                with pytest.raises(HTTPException) as exc_info:
+                    create_vm(db, user, VMTier.BASIC, node_name="test-node")
+                assert exc_info.value.status_code == 507
+            else:
+                assert create_vm(db, user, VMTier.BASIC, node_name="test-node")["success"] is True
+
     def test_selection_failure_leaves_nothing_behind(
         self, mock_alloc, mock_proxmox_fn, mock_iptables, mock_upload, mock_del_snippet, db, user, server
     ):
